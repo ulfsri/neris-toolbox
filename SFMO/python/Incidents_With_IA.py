@@ -541,7 +541,7 @@ def export_to_excel(incidents, client, department_id=None,
         dept_label = "dept"
     output_dir = output_dir or DEFAULT_EXPORT_DIR
     os.makedirs(output_dir, exist_ok=True)
-    filename   = os.path.join(output_dir, f"neris_incidents_{dept_label}_{timestamp}.xlsx")
+    filename   = os.path.join(output_dir, f"neris_incidents_withIA_{dept_label}_{timestamp}.xlsx")
 
     # Department name lookup: { neris_id: name }
     dept_names = dict(dept_names or {})
