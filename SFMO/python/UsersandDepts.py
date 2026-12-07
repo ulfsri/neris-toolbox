@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 import sys
 import subprocess
 import os
@@ -141,15 +140,35 @@ def _looks_like_rate_limit(resp):
     return resp.status_code == 429
 
 
+# A 403 on a token younger than this is a permissions error, not an expired
+# token, so it must NOT trigger a re-login (and a new MFA code).
+_FRESH_TOKEN_SECONDS = 600
+
+
 def _looks_like_auth_drop(res):
-    """True when a raw Response looks like the token was rejected — a 401,
-    or a 403 (including the bare nginx-branded error page: NERIS's gateway
-    appears to reject an invalid/expired token right at the edge). `res` is
-    the raw requests.Response client._call() returns on any HTTP error."""
+    """True when a raw Response looks like the token was rejected.
+
+    401 always counts. 403 is ambiguous: NERIS's gateway returns a bare
+    nginx 403 for an expired/invalid token, but the API also returns 403
+    for "this account can't see this department/endpoint". Treating every
+    403 as a dropped token made a user without access to an endpoint get
+    forced through password + MFA every few seconds. So a 403 only counts
+    as a token drop when the current token is more than
+    _FRESH_TOKEN_SECONDS old; on a fresh token it's a real permission
+    error and is returned to the caller as-is (the department then shows
+    as "Unknown" / a ⚠ line instead of re-logging in).
+
+    `res` is the raw requests.Response client._call() returns on any HTTP
+    error."""
     import requests
     if not isinstance(res, requests.Response):
         return False
-    return res.status_code in (401, 403)
+    if res.status_code == 401:
+        return True
+    if res.status_code == 403:
+        token_age = time.monotonic() - _last_reauth_at["t"]
+        return token_age > _FRESH_TOKEN_SECONDS
+    return False
 
 
 def _log_rate_limit_headers(resp):
@@ -444,8 +463,6 @@ def _install_thread_safety_patch():
 
     _NerisApiClient._call = _locked_call
 
-    orig_session_request = _NerisApiClient._session.request
-
     def _wait_for_rate_budget():
         """Block until sending one more request satisfies EVERY rule in
         _RATE_LIMITS simultaneously."""
@@ -464,29 +481,51 @@ def _install_thread_safety_patch():
                     return
             time.sleep(max(sleep_for, 0.05))
 
-    def _throttled_request(method, url, *args, **kwargs):
-        kwargs.setdefault("timeout", 60)
-        _wait_for_rate_budget()
+    def _wrap_session(session):
+        """Route every request on this requests.Session through the throttle,
+        429 backoff, and trace log. Newer neris-api-client versions build a
+        fresh Session inside __init__ for each client, so wrapping only the
+        class-level Session (as this used to) silently missed every real
+        request. Safe to call twice on the same session."""
+        if getattr(session, "_neris_throttled", False):
+            return
+        orig_session_request = session.request
 
-        max_attempts = 9
-        resp = None
-        for attempt in range(1, max_attempts + 1):
-            resp = orig_session_request(method, url, *args, **kwargs)
-            suspected = _looks_like_rate_limit(resp)
-            _log_request(method, url, resp, attempt, suspected)
-            if suspected and attempt < max_attempts:
-                wait = min(300, 5 * (2 ** (attempt - 1)))
-                print(f"  ⚠ Possible rate limit (HTTP {resp.status_code}) on "
-                      f"{method.upper()} {url.split('?')[0]} — backing off "
-                      f"{wait}s (attempt {attempt}/{max_attempts})")
-                if attempt == 1:
-                    _log_rate_limit_headers(resp)
-                time.sleep(wait)
-                continue
+        def _throttled_request(method, url, *args, **kwargs):
+            kwargs.setdefault("timeout", 60)
+            _wait_for_rate_budget()
+
+            max_attempts = 9
+            resp = None
+            for attempt in range(1, max_attempts + 1):
+                resp = orig_session_request(method, url, *args, **kwargs)
+                suspected = _looks_like_rate_limit(resp)
+                _log_request(method, url, resp, attempt, suspected)
+                if suspected and attempt < max_attempts:
+                    wait = min(300, 5 * (2 ** (attempt - 1)))
+                    print(f"  ⚠ Possible rate limit (HTTP {resp.status_code}) on "
+                          f"{method.upper()} {url.split('?')[0]} — backing off "
+                          f"{wait}s (attempt {attempt}/{max_attempts})")
+                    if attempt == 1:
+                        _log_rate_limit_headers(resp)
+                    time.sleep(wait)
+                    continue
+                return resp
             return resp
-        return resp
 
-    _NerisApiClient._session.request = _throttled_request
+        session.request = _throttled_request
+        session._neris_throttled = True
+
+    # Older client versions share the class-level Session; newer ones make
+    # their own per instance. Cover both.
+    _wrap_session(_NerisApiClient._session)
+    _orig_init = _NerisApiClient.__init__
+
+    def _patched_init(self, *args, **kwargs):
+        _orig_init(self, *args, **kwargs)
+        _wrap_session(self._session)
+
+    _NerisApiClient.__init__ = _patched_init
     print("✓ Applied thread-safety patch to NerisApiClient")
     limits_desc = ", ".join(f"{n}/{w:.0f}s" for n, w in _RATE_LIMITS)
     print(f"✓ Applied request throttle (budgets: {limits_desc}) and rate-limit backoff")
@@ -595,8 +634,8 @@ def _parse_response(res):
     if not hasattr(res, "status_code"):
         return res  
     if res.status_code == 403:
-        raise PermissionError("403 Forbidden — re-authentication was already "
-                               "attempted and the session still isn't valid.")
+        raise PermissionError("403 Forbidden — this account doesn't have access "
+                               "to this request (not a login problem).")
     if res.status_code != 200:
         raise ValueError(f"HTTP {res.status_code}: {res.text[:200]}")
     if not res.text or not res.text.strip():
