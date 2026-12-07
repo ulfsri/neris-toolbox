@@ -1,17 +1,4 @@
 #!/usr/bin/env python3
-"""
-NERIS Monthly Incident Count Report
-
-Standalone script version (no Jupyter/ipywidgets) — run from a terminal,
-e.g. in VS Code's integrated terminal:
-
-    python neris_report.py
-
-You'll be prompted for your NERIS email/password (password entry is hidden)
-and the report parameters (state code, optional entity ID, date range).
-Produces an .xlsx pivot of incident counts / NAR months per department.
-"""
-
 import sys
 import subprocess
 import os
@@ -248,6 +235,16 @@ def _log_request(method, url, resp, attempt, rate_limit_suspected):
         path = parts.path
         qs = parse_qs(parts.query)
         neris_id_entity = (qs.get("neris_id_entity") or [""])[0]
+        if not neris_id_entity:
+            # Path-style endpoints, e.g. /entity/{id}/metrics,
+            # /entity/{id}/user_entity_membership, /account/enrollment/{id}
+            segs = [s for s in path.split("/") if s]
+            for marker in ("entity", "enrollment"):
+                if marker in segs:
+                    i = segs.index(marker)
+                    if i + 1 < len(segs):
+                        neris_id_entity = segs[i + 1]
+                        break
         request_id = resp.headers.get("x-request-id", "") if resp is not None else ""
         status_code = resp.status_code if resp is not None else ""
         row = [
@@ -835,49 +832,68 @@ def get_users_for_entity(client, neris_id):
     return rows
 
 
-def get_reporting_dept_ids(client, dept_ids, max_workers=20):
+METRIC_KEYS = ("total", "year_to_date", "month_to_date", "previous_24_hrs")
+
+
+def get_incident_metrics(client, dept_ids, max_workers=20):
     """
-    Check which departments have at least one incident using parallel
-    single-record API calls via ThreadPoolExecutor. client.list_incidents()
-    goes through the now-patched, lock-protected client._call(), so this
-    concurrent loop gets the same auth-check serialization + forced-reauth
-    protection as neris_monthly_counts.py's department fetch, instead of
-    the unprotected ThreadPoolExecutor this had before.
+    Fetch incident counts for every department in parallel via
+    GET /entity/{neris_id}/metrics, which returns:
+
+        {"incident_count": {"year_to_date": 0, "month_to_date": 0,
+                            "previous_24_hrs": 0, "total": 0}}
+
+    This replaces the old 1-record list_incidents() probe: one small call
+    per department now gives real counts instead of a yes/no, without
+    pulling a full incident payload. Routed through _robust_get() so it gets
+    the same lock-protected auth check + forced-reauth retry as the other
+    hand-rolled endpoints (vendor enrollments, user_entity_membership).
+
+    Returns {neris_id: {"total": int, "year_to_date": int, ...}} for every
+    department that succeeded. Departments whose call failed are left out
+    of the dict, so callers can show them as "Unknown" rather than wrongly
+    reporting zero incidents.
     """
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
-    reporting = set()
-    errors    = 0
-    print(f"\nChecking reporting status for {len(dept_ids)} departments...")
+    base_url = client.config.base_url
+    metrics  = {}
+    errors   = 0
+    print(f"\nFetching incident metrics for {len(dept_ids)} departments...")
 
-    def check_one(neris_id):
+    def fetch_one(neris_id):
         try:
-            res = client.list_incidents(neris_id_entity=neris_id, page_size=1)
-            res = _unwrap(res, f"list_incidents({neris_id})")
-            if not isinstance(res, dict):
-                res = res.json()
-            return neris_id, len(res.get("incidents", [])) > 0, None
+            data = _robust_get(
+                client,
+                f"{base_url}/entity/{neris_id}/metrics",
+                None,
+                f"entity/metrics({neris_id})",
+            )
+            counts = (data or {}).get("incident_count") or {}
+            return neris_id, {k: int(counts.get(k) or 0) for k in METRIC_KEYS}, None
         except Exception as e:
-            return neris_id, False, str(e)
+            return neris_id, None, str(e)
 
     completed = 0
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
-        futures = {executor.submit(check_one, d): d for d in dept_ids}
+        futures = {executor.submit(fetch_one, d): d for d in dept_ids}
         for future in as_completed(futures):
-            neris_id, has, err = future.result()
-            if has:
-                reporting.add(neris_id)
+            neris_id, counts, err = future.result()
             if err:
                 errors += 1
+                print(f"  ⚠ Could not fetch metrics for {neris_id}: {err}")
+            else:
+                metrics[neris_id] = counts
             completed += 1
             if completed % 50 == 0:
                 print(f"  {completed}/{len(dept_ids)} checked...")
 
-    print(f"✓ {len(reporting)} departments have at least one incident")
+    reporting = sum(1 for c in metrics.values() if c["total"] > 0)
+    print(f"✓ {reporting} departments have at least one incident")
     if errors:
-        print(f"  ⚠ {errors} department(s) could not be checked and were "
-              f"counted as 'no incidents' — see any ⚠ lines above for detail")
-    return reporting
+        print(f"  ⚠ {errors} department(s) could not be checked and will "
+              f"show 'Unknown' in the report")
+    return metrics
 
 
 USER_HEADERS = [
@@ -899,6 +915,10 @@ DEPT_HEADERS_BASE = [
     "Direct Reporting Active?",
     "No Activity Report Active?",
     "Reporting",
+    "Incidents (Total)",
+    "Incidents (YTD)",
+    "Incidents (MTD)",
+    "Incidents (Last 24 hrs)",
     "Vendor / Integration",  # conditionally dropped if all blank
 ]
 
@@ -933,8 +953,15 @@ def write_departments_sheet(ws, dept_rows, include_vendor):
         _dcell(ws, r, 5, "Yes" if flags.get("allow_ui_incident_creation") else "No")
         _dcell(ws, r, 6, "Yes" if flags.get("allow_ui_no_activity_report_creation") else "No")
         _dcell(ws, r, 7, row.get("_has_incidents", ""))
+        counts = row.get("_incident_counts")
+        for offset, key in enumerate(METRIC_KEYS):
+            value = counts[key] if counts else "Unknown"
+            c = _dcell(ws, r, 8 + offset, value)
+            if counts:
+                from openpyxl.styles import Alignment
+                c.alignment = Alignment(horizontal="right", vertical="center")
         if include_vendor:
-            _dcell(ws, r, 8, row.get("_vendor_names", ""))
+            _dcell(ws, r, 8 + len(METRIC_KEYS), row.get("_vendor_names", ""))
     autofit(ws, headers)
 
 
@@ -973,7 +1000,7 @@ def main():
     _stall_watch_thread.start()
 
     try:
-        reporting_dept_ids = get_reporting_dept_ids(client, all_dept_ids)
+        incident_metrics = get_incident_metrics(client, all_dept_ids)
 
         for i, dept in enumerate(departments, start=1):
             neris_id  = dept.get("neris_id") or dept.get("id", "")
@@ -989,7 +1016,12 @@ def main():
                 detail = dept
 
             detail["_vendor_names"]  = get_vendor_names(client, neris_id)
-            detail["_has_incidents"] = "Yes" if neris_id in reporting_dept_ids else "No"
+            counts = incident_metrics.get(neris_id)
+            detail["_incident_counts"] = counts
+            if counts is None:
+                detail["_has_incidents"] = "Unknown"
+            else:
+                detail["_has_incidents"] = "Yes" if counts["total"] > 0 else "No"
             dept_rows.append(detail)
 
             rows = get_users_for_entity(client, neris_id)
