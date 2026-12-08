@@ -7,33 +7,10 @@ This script asks for your entity set NERIS ID, which is required for auth.
 """
 
 import sys
-import subprocess
+from getpass import getpass
 from datetime import datetime
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
-
-
-def ensure_dependencies():
-    def pip_install(*packages):
-        subprocess.run(
-            [sys.executable, "-m", "pip", "install", *packages, "--quiet"],
-            check=True
-        )
-
-    try:
-        import pandas   
-        import openpyxl 
-    except ImportError:
-        print("Installing pandas and openpyxl...")
-        pip_install("pandas", "openpyxl")
-        print("✓ pandas and openpyxl installed")
-
-    try:
-        from neris_api_client import NerisApiClient 
-    except ImportError:
-        print("Installing neris-api-client...")
-        pip_install("neris-api-client")
-        print("✓ neris-api-client installed")
 
 
 def prompt_config():
@@ -47,8 +24,8 @@ def prompt_config():
     print("-- Credentials --")
     entity_set_nuid = input("NNERIS Entity Set ID: ").strip()
     username        = input("NERIS Email: ").strip()
-    print("NERIS Password (note: characters will be visible):")
-    password = input("> ").strip()
+    print("NERIS Password:")
+    password = getpass("> ", echo_char="*").strip()
 
     if not username or not password or not entity_set_nuid:
         sys.exit("✗ Entity Set NUID, email, and password are all required.")
@@ -323,8 +300,6 @@ def export_to_excel(df_pivot, month_cols, label, inc_counts, nar_flags):
 
 
 def main():
-    ensure_dependencies()
-
     import pandas as pd
 
     entity_set_nuid, username, password = prompt_config()

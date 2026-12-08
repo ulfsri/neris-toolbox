@@ -7,45 +7,13 @@ state and exports a pivot table (departments x months) to Excel.
 
 Usage:
     python neris_monthly_counts.py
-
-Requirements (auto-installed if missing):
-    pip install pandas openpyxl neris-api-client
 """
 
 import sys
-import subprocess
 import os
 from datetime import datetime
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
-
-
-# ─────────────────────────────────────────────
-# 1. DEPENDENCY INSTALLATION
-# ─────────────────────────────────────────────
-
-def ensure_dependencies():
-    def pip_install(*packages):
-        subprocess.run(
-            [sys.executable, "-m", "pip", "install", *packages, "--quiet"],
-            check=True
-        )
-
-    try:
-        import pandas   # noqa
-        import openpyxl # noqa
-    except ImportError:
-        print("Installing pandas and openpyxl...")
-        pip_install("pandas", "openpyxl")
-        print("✓ pandas and openpyxl installed")
-
-    try:
-        from neris_api_client import NerisApiClient  # noqa
-        print("✓ Dependencies ready")
-    except ImportError:
-        print("Installing neris-api-client...")
-        pip_install("neris-api-client")
-        print("✓ neris-api-client installed")
 
 
 # ─────────────────────────────────────────────
@@ -354,8 +322,6 @@ def export_to_excel(df_pivot, month_cols, state_code, inc_counts, nar_flags):
 # ─────────────────────────────────────────────
 
 def main():
-    ensure_dependencies()
-
     import pandas as pd
 
     state_code, entity_id = prompt_config()

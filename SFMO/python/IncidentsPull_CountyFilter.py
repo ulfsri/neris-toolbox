@@ -16,35 +16,13 @@ All department neris_ids starting with this prefix are included.
 """
 
 import sys
-import subprocess
 import os
 import copy
 import re
 import traceback
+from getpass import getpass
 from datetime import datetime, timedelta, timezone
 
-def ensure_dependencies():
-    def pip_install(*packages):
-        subprocess.run(
-            [sys.executable, "-m", "pip", "install", *packages, "--quiet"],
-            check=True
-        )
-
-    try:
-        import pandas   # noqa
-        import openpyxl # noqa
-    except ImportError:
-        print("Installing pandas and openpyxl...")
-        pip_install("pandas", "openpyxl")
-        print("✓ pandas and openpyxl installed")
-
-    try:
-        from neris_api_client import NerisApiClient  # noqa
-        print("✓ Dependencies ready")
-    except ImportError:
-        print("Installing neris-api-client...")
-        pip_install("neris-api-client")
-        print("✓ neris-api-client installed")
 
 DATE_RANGE_OPTIONS = [
     "All Records",
@@ -65,8 +43,8 @@ def prompt_config():
 
     print("\n── Credentials ──────────────────────────────────")
     username = input("NERIS Email: ").strip()
-    print("NERIS Password (note: characters will be visible):")
-    password = input("> ").strip()
+    print("NERIS Password:")
+    password = getpass("> ", echo_char="*").strip()
 
     print("\n── Query Parameters ─────────────────────────────")
     state_code = input("State Code (e.g. MI, VA, CA): ").strip().upper()
@@ -695,8 +673,6 @@ def export_to_excel(incidents, client, state_code, county_prefix):
 
 
 def main():
-    ensure_dependencies()
-
     username, password, state_code, county_prefix, range_type, start_date, end_date = prompt_config()
 
     if not username or not password:

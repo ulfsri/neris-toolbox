@@ -12,6 +12,7 @@ import csv
 import os
 import sys
 import time
+from getpass import getpass
 from datetime import datetime
  
 STATE = "XX"
@@ -159,7 +160,7 @@ def main():
     state = STATE.strip().upper()
  
     username = USERNAME.strip() if USERNAME.strip() else input("NERIS username (email): ")
-    password = PASSWORD.strip() if PASSWORD.strip() else input("NERIS password: ")
+    password = PASSWORD.strip() if PASSWORD.strip() else getpass("NERIS password: ", echo_char="*")
  
     export_dir = os.path.dirname(OUTPUT_FILE)
     if export_dir:

@@ -7,41 +7,16 @@ state and exports a pivot table (departments x months) to Excel.
 """
 
 import sys
-import subprocess
 import os
 import csv
 import threading
 import time
+from getpass import getpass
 from datetime import datetime, timezone, timedelta
 from urllib.parse import urlsplit, parse_qs
 from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-
-
-def ensure_dependencies():
-    def pip_install(*packages):
-        subprocess.run(
-            [sys.executable, "-m", "pip", "install", *packages, "--quiet"],
-            check=True
-        )
-
-    try:
-        import pandas   
-        import openpyxl 
-        import requests 
-    except ImportError:
-        print("Installing pandas, openpyxl, and requests...")
-        pip_install("pandas", "openpyxl", "requests")
-        print("✓ pandas, openpyxl, and requests installed")
-
-    try:
-        from neris_api_client import NerisApiClient  
-        print("✓ Dependencies ready")
-    except ImportError:
-        print("Installing neris-api-client...")
-        pip_install("neris-api-client")
-        print("✓ neris-api-client installed")
 
 
 def prompt_config():
@@ -54,8 +29,8 @@ def prompt_config():
 
     print("-- Credentials --")
     username = input("NERIS Email: ").strip()
-    print("NERIS Password (note: characters will be visible):")
-    password = input("> ").strip()
+    print("NERIS Password:")
+    password = getpass("> ", echo_char="*").strip()
 
     print("\n-- Query Parameters --")
     state_code = input("State Code (e.g. VA, MI, CA): ").strip().upper()
@@ -828,8 +803,6 @@ def export_to_excel(df_pivot, month_cols, state_code, inc_counts, nar_flags):
     return filename
 
 def main():
-    ensure_dependencies()
-
     import pandas as pd
 
     username, password, state_code, entity_id = prompt_config()

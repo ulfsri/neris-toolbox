@@ -6,36 +6,13 @@ This script asks for your entity set NERIS ID, which is required for auth.
 """
 
 import sys
-import subprocess
 import os
 import copy
 import re
 import traceback
+from getpass import getpass
 from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor, as_completed
-
-
-def ensure_dependencies():
-    def pip_install(*packages):
-        subprocess.run(
-            [sys.executable, "-m", "pip", "install", *packages, "--quiet"],
-            check=True
-        )
-    try:
-        import pandas   # noqa
-        import openpyxl # noqa
-    except ImportError:
-        print("Installing pandas and openpyxl...")
-        pip_install("pandas", "openpyxl")
-        print("✓ pandas and openpyxl installed")
-
-    try:
-        from neris_api_client import NerisApiClient  # noqa
-        print("✓ Dependencies ready")
-    except ImportError:
-        print("Installing neris-api-client...")
-        pip_install("neris-api-client")
-        print("✓ neris-api-client installed")
 
 
 DATE_RANGE_OPTIONS = [
@@ -58,8 +35,8 @@ def prompt_config():
     print("\n── Credentials ──────────────────────────────────")
     entity_set_nuid = input("NERIS Entity Set ID: ").strip()
     username        = input("NERIS Email: ").strip()
-    print("NERIS Password (note: characters will be visible):")
-    password = input("> ").strip()
+    print("NERIS Password:")
+    password = getpass("> ", echo_char="*").strip()
 
     print("\nDate Range Options:")
     for i, opt in enumerate(DATE_RANGE_OPTIONS, 1):
@@ -700,8 +677,6 @@ def export_to_excel(incidents, client, label):
 
 
 def main():
-    ensure_dependencies()
-
     entity_set_nuid, username, password, range_type, start_date, end_date = prompt_config()
 
     client = authenticate(username, password)

@@ -15,42 +15,19 @@ prompts are plain text input.
 """
 
 import sys
-import subprocess
 import os
 import copy
 import re
 import traceback
 import json
 import math
+from getpass import getpass
 from datetime import datetime, timedelta, timezone
 
 
 DEFAULT_EXPORT_DIR = os.path.join(os.path.expanduser("~"), "Documents", "NERIS Exports")
 MAX_WORKERS        = 8   
 
-
-def ensure_dependencies():
-    def pip_install(*packages):
-        subprocess.run(
-            [sys.executable, "-m", "pip", "install", *packages, "--quiet"],
-            check=True
-        )
-
-    try:
-        import pandas   
-        import openpyxl 
-    except ImportError:
-        print("Installing pandas and openpyxl...")
-        pip_install("pandas", "openpyxl")
-        print("✓ pandas and openpyxl installed")
-
-    try:
-        from neris_api_client import NerisApiClient  
-        print("✓ Dependencies ready")
-    except ImportError:
-        print("Installing neris-api-client...")
-        pip_install("neris-api-client")
-        print("✓ neris-api-client installed")
 
 DATE_RANGE_OPTIONS = [
     "All Records",
@@ -148,8 +125,11 @@ def prompt_config():
 
     print("\n── Credentials ──────────────────────────────────")
     username = ask("NERIS Email")
-    print("(note: the password will be visible as you type)")
-    password = ask("NERIS Password", keep_spaces=True)
+    password = ""
+    while not password:
+        password = getpass("NERIS Password: ", echo_char="*")
+        if not password:
+            print("  A value is required.")
 
     print("\n── Query Parameters ─────────────────────────────")
     scope = ask_choice("Scope:", [
@@ -1253,8 +1233,6 @@ def export_to_excel(incidents, client, department_id=None,
     return filename
 
 def main():
-    ensure_dependencies()
-
     cfg = prompt_config()
     entity_id        = cfg["entity_id"]
     state_code       = cfg["state_code"]

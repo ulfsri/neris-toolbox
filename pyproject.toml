@@ -1,0 +1,15 @@
+[project]
+name = "neris-toolbox"
+version = "0.1.0"
+description = "Scripts that help you access and use your NERIS data"
+requires-python = ">=3.14"
+dependencies = [
+    "neris-api-client>=1.6.0,<2.0.0",
+    "openpyxl>=3.1.5,<4.0.0",
+    "pandas>=3.1.2,<4.0.0",
+    "python-dateutil>=4.0.0,<5.0.0",
+    "requests>=2.34.2,<3.0.0",
+]
+
+[tool.uv]
+package = false

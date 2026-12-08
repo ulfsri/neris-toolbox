@@ -14,13 +14,13 @@ Optional environment variable:
 """
 
 import sys
-import subprocess
 import os
 import copy
 import re
 import traceback
 import json
 import math
+from getpass import getpass
 from datetime import datetime, timedelta, timezone
 
 
@@ -59,29 +59,6 @@ MAX_WORKERS = 8
 
 # ═════════════════════════════════════════════════════════════
 
-
-def ensure_dependencies():
-    def pip_install(*packages):
-        subprocess.run(
-            [sys.executable, "-m", "pip", "install", *packages, "--quiet"],
-            check=True
-        )
-
-    try:
-        import pandas   # noqa
-        import openpyxl # noqa
-    except ImportError:
-        print("Installing pandas and openpyxl...")
-        pip_install("pandas", "openpyxl")
-        print("✓ pandas and openpyxl installed")
-
-    try:
-        from neris_api_client import NerisApiClient  # noqa
-        print("✓ Dependencies ready")
-    except ImportError:
-        print("Installing neris-api-client...")
-        pip_install("neris-api-client")
-        print("✓ neris-api-client installed")
 
 DATE_RANGE_OPTIONS = [
     "All Records",
@@ -157,8 +134,8 @@ def prompt_config():
     if client_secret:
         print("Client Secret: (from config)")
     else:
-        print("Client Secret (note: characters will be visible):")
-        client_secret = input("> ").strip()
+        print("Client Secret:")
+        client_secret = getpass("> ", echo_char="*").strip()
 
     # ── Scope ──
     print("\n── Query Parameters ─────────────────────────────")
@@ -1034,8 +1011,6 @@ def export_to_excel(incidents, client, department_id=None,
     return filename
 
 def main():
-    ensure_dependencies()
-
     (client_id, client_secret, entity_id, state_code,
      range_type, start_date, end_date, last_modified) = prompt_config()
 

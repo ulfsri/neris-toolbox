@@ -1,5 +1,4 @@
 import sys
-import subprocess
 import os
 import csv
 import re
@@ -9,32 +8,10 @@ import pathlib
 import threading
 import traceback
 from collections import deque
+from getpass import getpass
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit, parse_qs
 from concurrent.futures import ThreadPoolExecutor, as_completed
-
-
-def ensure_dependencies():
-    def pip_install(*packages):
-        subprocess.run(
-            [sys.executable, "-m", "pip", "install", *packages, "--quiet"],
-            check=True
-        )
-    try:
-        import pandas
-        import openpyxl
-    except ImportError:
-        print("Installing pandas and openpyxl...")
-        pip_install("pandas", "openpyxl")
-        print("✓ pandas and openpyxl installed")
-
-    try:
-        from neris_api_client import NerisApiClient
-        print("✓ Dependencies ready")
-    except ImportError:
-        print("Installing neris-api-client...")
-        pip_install("neris-api-client")
-        print("✓ neris-api-client installed")
 
 
 DOCS_DIR = pathlib.Path.home() / "Documents"
@@ -256,8 +233,8 @@ def prompt_config():
 
     print("\n── 1. Credentials ───────────────────────────────")
     username = input("NERIS Email: ").strip()
-    print("NERIS Password (note: characters will be visible):")
-    password = input("> ").strip()
+    print("NERIS Password:")
+    password = getpass("> ", echo_char="*").strip()
     if not username or not password:
         sys.exit("✗ Email and password are both required.")
 
@@ -995,7 +972,6 @@ def _print_blocked(msg):
 
 
 def main():
-    ensure_dependencies()
     cfg = prompt_config()
 
     log_path = _init_request_log(cfg["state_code"])
