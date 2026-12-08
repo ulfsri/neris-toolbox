@@ -6,27 +6,10 @@ one incident type falls under a selected FIRE domain.
 """
 
 import sys
-import subprocess
 import os
 import time
 from getpass import getpass
 from datetime import datetime, timezone
-
-print("Installing NERIS API client...")
-try:
-    result = subprocess.run(
-        [sys.executable, "-m", "pip", "install",
-         "https://github.com/ulfsri/neris-api-client/archive/refs/heads/main.zip",
-         "--quiet"],
-        capture_output=True, text=True
-    )
-    if result.returncode == 0:
-        print("✓ NERIS API client installed successfully")
-    else:
-        print(f"Installation output: {result.stdout}")
-        print(f"Installation errors: {result.stderr}")
-except Exception as e:
-    print(f"Installation error: {e}")
 
 try:
     from neris_api_client import NerisApiClient
@@ -136,7 +119,7 @@ print("  NERIS Fire Casualties Report — Login")
 print("=" * 70)
 
 NERIS_USERNAME = input("NERIS Email:      ").strip()
-NERIS_PASSWORD = getpass("NERIS Password:   ")
+NERIS_PASSWORD = getpass("NERIS Password:   ", echo_char="*")
 STATE_CODE     = input("State Code (e.g. VA): ").strip().upper()
 ENTITY_ID      = input("Entity NERIS ID (optional, press Enter to skip): ").strip()
 

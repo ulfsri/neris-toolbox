@@ -16,45 +16,18 @@ typed input, so the script can't pause for the code there.
 """
 
 import sys
-import subprocess
 import os
 import csv
 import json
 import threading
 import time
 import traceback
+from getpass import getpass
 from datetime import datetime, timezone, timedelta
 from urllib.parse import urlsplit, parse_qs
 from collections import deque
 
 pd = None
-
-
-def ensure_dependencies():
-    def pip_install(*packages):
-        subprocess.run(
-            [sys.executable, "-m", "pip", "install", *packages, "--quiet"],
-            check=True
-        )
-
-    try:
-        import pandas
-        import openpyxl
-        import requests
-    except ImportError:
-        print("Installing pandas, openpyxl, and requests...")
-        pip_install("pandas", "openpyxl", "requests")
-        print("✓ pandas, openpyxl, and requests installed")
-
-    try:
-        from neris_api_client import NerisApiClient  # noqa
-        print("✓ Dependencies ready")
-    except ImportError:
-        print("Installing neris-api-client...")
-        pip_install(
-            "https://github.com/ulfsri/neris-api-client/archive/refs/heads/main.zip"
-        )
-        print("✓ neris-api-client installed")
 
 
 INCIDENT_TYPE_MAP = {
@@ -289,8 +262,8 @@ def prompt_config():
 
     print("\n-- Credentials --")
     username = input("NERIS Email: ").strip()
-    print("NERIS Password (note: characters will be visible):")
-    password = input("> ").strip()
+    print("NERIS Password:")
+    password = getpass("> ", echo_char="*").strip()
 
     print("\n-- Query Parameters --")
     state_code = input("State Code (e.g. VA, MI, CA): ").strip().upper()
@@ -1574,7 +1547,6 @@ def main():
     except Exception:
         pass
 
-    ensure_dependencies()
     import pandas as pd
 
     try:

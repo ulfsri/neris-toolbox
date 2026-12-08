@@ -8,7 +8,6 @@ Casualty & Rescue sheets.
 """
 
 import sys
-import subprocess
 import os
 import copy
 import re

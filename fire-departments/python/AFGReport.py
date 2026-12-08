@@ -7,27 +7,9 @@ This produces a single Excel workbook with two sheets intended for AFG incident 
 """
 
 import sys
-import subprocess
 import os
+from getpass import getpass
 from datetime import datetime
-
-# Dependencies - This pip installs dependent pacakges and the NERIS API client
-def ensure_dependencies():
-    def pip_install(*pkgs):
-        subprocess.run(
-            [sys.executable, "-m", "pip", "install", *pkgs, "--quiet"],
-            check=True,
-        )
-    try:
-        import openpyxl, requests  # noqa
-        from dateutil import parser  # noqa
-    except ImportError:
-        pip_install("openpyxl", "requests", "python-dateutil")
-    try:
-        from neris_api_client import NerisApiClient  # noqa
-    except ImportError:
-        pip_install("neris-api-client")
-    print("✓ Dependencies ready")
 
 
 # Report structure
@@ -720,8 +702,8 @@ def prompt_config():
 
     print("\n── NERIS Credentials ──")
     neris_user = input("  NERIS Email: ").strip()
-    print("  NERIS Password (characters will be visible):")
-    neris_pass = input("  > ").strip()
+    print("  NERIS Password:")
+    neris_pass = getpass("  > ", echo_char="*").strip()
     entity_id  = input("  NERIS Entity ID (e.g. FD26163151): ").strip()
 
     print("\n── NFIRS ArcGIS Filters ──")
@@ -740,7 +722,6 @@ def prompt_config():
 
 
 def main():
-    ensure_dependencies()
     from openpyxl import Workbook
 
     cfg = prompt_config()

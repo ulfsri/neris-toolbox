@@ -11,32 +11,9 @@ Excel report with four tables:
 """
 
 import sys
-import subprocess
 import os
+from getpass import getpass
 from datetime import datetime
-
-def ensure_dependencies():
-    def pip_install(*packages):
-        subprocess.run(
-            [sys.executable, "-m", "pip", "install", *packages, "--quiet"],
-            check=True
-        )
-
-    try:
-        import openpyxl    # noqa
-        from dateutil import parser  # noqa
-    except ImportError:
-        print("Installing openpyxl and python-dateutil...")
-        pip_install("openpyxl", "python-dateutil")
-        print("✓ Installed")
-
-    try:
-        from neris_api_client import NerisApiClient  # noqa
-        print("✓ Dependencies ready")
-    except ImportError:
-        print("Installing neris-api-client...")
-        pip_install("neris-api-client")
-        print("✓ neris-api-client installed")
 
 INCIDENT_TYPE_MAP = {
     # FIRE — Outside Fire
@@ -198,8 +175,8 @@ def prompt_config():
 
     print("\n-- Credentials --")
     username  = input("NERIS Email: ").strip()
-    print("NERIS Password (note: characters will be visible):")
-    password  = input("> ").strip()
+    print("NERIS Password:")
+    password  = getpass("> ", echo_char="*").strip()
     entity_id = input("NERIS Entity ID (e.g. FD26163151): ").strip()
 
     if not username or not password or not entity_id:
@@ -527,8 +504,6 @@ def write_report(years, t0_counts, t1_counts, t2_counts, t3_counts,
     print(f"\n✓ Report saved: {filename}")
 
 def main():
-    ensure_dependencies()
-
     username, password, entity_id = prompt_config()
 
     client = authenticate(username, password)

@@ -1,39 +1,13 @@
 import sys
-import subprocess
 import os
 import csv
 import threading
 import time
 import traceback
+from getpass import getpass
 from datetime import datetime, timezone, timedelta
 from urllib.parse import urlsplit, parse_qs
 from collections import deque
-
-
-def ensure_dependencies():
-    def pip_install(*packages):
-        subprocess.run(
-            [sys.executable, "-m", "pip", "install", *packages, "--quiet"],
-            check=True
-        )
-
-    try:
-        import openpyxl  # noqa
-        print("✓ openpyxl ready")
-    except ImportError:
-        print("Installing openpyxl...")
-        pip_install("openpyxl")
-        print("✓ openpyxl installed")
-
-    try:
-        from neris_api_client import NerisApiClient  # noqa
-        print("✓ Dependencies ready")
-    except ImportError:
-        print("Installing neris-api-client...")
-        pip_install(
-            "https://github.com/ulfsri/neris-api-client/archive/refs/heads/main.zip"
-        )
-        print("✓ neris-api-client installed")
 
 
 def prompt_config():
@@ -43,8 +17,8 @@ def prompt_config():
 
     print("\n-- Credentials --")
     username = input("NERIS Email: ").strip()
-    print("NERIS Password (note: characters will be visible):")
-    password = input("> ").strip()
+    print("NERIS Password:")
+    password = getpass("> ", echo_char="*").strip()
 
     print("\n-- Query Parameters --")
     state_code = input("State Code (e.g. VA, MI, CA): ").strip().upper()
@@ -1005,8 +979,6 @@ def write_departments_sheet(ws, dept_rows, include_vendor):
 
 
 def main():
-    ensure_dependencies()
-
     username, password, state_code = prompt_config()
     log_path = _init_request_log(state_code)
     print(f"\n✓ Logging every request's x-request-id to: {log_path}")

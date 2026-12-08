@@ -11,31 +11,10 @@ Two sheets:
 """
 
 import sys
-import subprocess
 import traceback
 import time
+from getpass import getpass
 from datetime import datetime
-
-def ensure_dependencies():
-    def pip_install(*packages):
-        subprocess.run(
-            [sys.executable, "-m", "pip", "install", *packages, "--quiet"],
-            check=True
-        )
-    try:
-        import openpyxl  # noqa
-    except ImportError:
-        print("Installing openpyxl...")
-        pip_install("openpyxl")
-        print("✓ openpyxl installed")
-
-    try:
-        from neris_api_client import NerisApiClient  # noqa
-        print("✓ Dependencies ready")
-    except ImportError:
-        print("Installing neris-api-client...")
-        pip_install("neris-api-client")
-        print("✓ neris-api-client installed")
 
 def prompt_config():
     print("\n" + "=" * 60)
@@ -45,8 +24,8 @@ def prompt_config():
     print("\n── Credentials ──────────────────────────────────")
     entity_set_nuid = input("NERIS Entity Set ID: ").strip()
     username        = input("NERIS Email: ").strip()
-    print("NERIS Password (note: characters will be visible):")
-    password = input("> ").strip()
+    print("NERIS Password:")
+    password = getpass("> ", echo_char="*").strip()
 
     if not entity_set_nuid or not username or not password:
         sys.exit("✗ Entity Set NUID, email, and password are all required.")
@@ -367,8 +346,6 @@ def write_departments_sheet(ws, dept_rows, include_vendor):
     autofit(ws, headers)
 
 def main():
-    ensure_dependencies()
-
     entity_set_nuid, username, password = prompt_config()
     client = authenticate(username, password)
 
