@@ -12,7 +12,7 @@ incident:
   - the Incident Analysis base fields and full outside fire (wildfire) module,
     with the ignition point as X/Y
 """
-import sys
+mport sys
 import os
 import re
 import json
@@ -58,6 +58,8 @@ LAST_MODIFIED_RE = re.compile(
     r"T\d{2}:\d{2}:\d{2}(\.\d+)?((\+|\-)\d{2}:\d{2})?))\)$"
 )
 
+# Fields from the API models (neris-api-client 1.6.0). Fixed lists so every
+# column appears in the output even when no incident reports it.
 WEATHER_FIELDS = [
     "timestamp", "main", "description", "temp", "dew_point", "feels_like",
     "pressure", "humidity", "temp_min", "temp_max", "heat_index", "windchill",
@@ -294,7 +296,10 @@ def authenticate(username, password):
     print("=" * 60)
 
     try:
-        _response_json(client.health())
+        res = client.health()
+        status = getattr(res, "status_code", None)
+        if status is not None and status >= 400:
+            raise RuntimeError(f"HTTP {status}: {getattr(res, 'text', '')[:300]}")
     except Exception as e:
         sys.exit(f"✗ Authentication failed: {short_error(e)}")
 
@@ -574,7 +579,6 @@ def analysis_columns(ia):
     row["IA Ignition Point Y (Latitude)"]  = y
     row["IA Has Burn Polygon"] = "Y" if of.get("polygons") else ("N" if of else "")
     return row
-
 
 ILLEGAL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 EXCEL_CELL_LIMIT = 32767
