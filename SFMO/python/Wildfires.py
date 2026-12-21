@@ -12,7 +12,6 @@ incident:
   - the Incident Analysis base fields and full outside fire (wildfire) module,
     with the ignition point as X/Y
 """
-
 import sys
 import os
 import re
@@ -95,7 +94,10 @@ IA_OUTSIDE_FIRE_FIELDS = [
     ("flame_length",             "IA Flame Length"),
 ]
 
+
 def build_last_modified(value):
+    """Turn '7d', '2026-11-01', an ISO timestamp, or a raw 'after(...)'
+    expression into a valid last_modified filter. Returns None if invalid."""
     v = (value or "").strip()
     if not v:
         return None
@@ -219,6 +221,7 @@ def prompt_config():
 
 
 def calculate_date_range(range_type, start_date=None, end_date=None):
+    """Return (call_create_start, call_create_end) as UTC-aware datetimes."""
     now   = datetime.now(tz=timezone.utc)
     today = now.replace(hour=0, minute=0, second=0, microsecond=0)
 
@@ -243,7 +246,12 @@ def calculate_date_range(range_type, start_date=None, end_date=None):
                                  tzinfo=timezone.utc))
     return None, None
 
+
 def _response_json(res):
+    """The NERIS client returns a dict on success, but on an HTTP error it
+    prints the error and returns the raw response instead of raising. Turn
+    that into a real exception so a failed request isn't mistaken for an
+    empty (or last) page."""
     if isinstance(res, dict):
         return res
     status = getattr(res, "status_code", None)
@@ -257,6 +265,16 @@ def _response_json(res):
     if hasattr(res, "json"):
         return res.json()
     raise RuntimeError(f"Unexpected API response: {str(res)[:300]}")
+
+
+def short_error(e):
+    """One-line error text: collapses the nginx HTML page to 'HTTP 403
+    Forbidden (gateway)' instead of printing the whole page."""
+    msg = str(e)
+    if "<html" in msg.lower():
+        code = re.search(r"HTTP (\d{3})", msg)
+        return f"HTTP {code.group(1) if code else '?'} Forbidden (gateway)"
+    return msg.splitlines()[0][:200] if msg else repr(e)
 
 
 def authenticate(username, password):
@@ -276,9 +294,9 @@ def authenticate(username, password):
     print("=" * 60)
 
     try:
-        _response_json(client.list_incidents(page_size=1))
+        _response_json(client.health())
     except Exception as e:
-        sys.exit(f"✗ Authentication failed: {e}")
+        sys.exit(f"✗ Authentication failed: {short_error(e)}")
 
     print("✓ Authentication successful!")
     return client
@@ -396,8 +414,8 @@ def run_parallel(label, eids, fn, entities):
             try:
                 results[eid] = fut.result()
             except Exception as e:
-                failures.append((eid, str(e)))
-                print(f"  ⚠ {eid} ({entities.get(eid, '')}): {e}")
+                failures.append((eid, short_error(e)))
+                print(f"  ⚠ {eid} ({entities.get(eid, '')}): {short_error(e)}")
             done += 1
             if done % 25 == 0 or done == len(eids):
                 total = sum(len(v) for v in results.values())
@@ -557,6 +575,7 @@ def analysis_columns(ia):
     row["IA Has Burn Polygon"] = "Y" if of.get("polygons") else ("N" if of else "")
     return row
 
+
 ILLEGAL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 EXCEL_CELL_LIMIT = 32767
 
@@ -581,8 +600,6 @@ def export_wildfire(incidents, analyses, dept_names, label, output_dir):
     from openpyxl.styles import Font, PatternFill, Alignment
     from openpyxl.utils import get_column_letter
 
-    # Match each analysis to its incident; fall back to the incident's
-    # incident_analysis_neris_id when the analysis has no incident ID.
     by_incident = {}
     by_ia_id    = {}
     for ia in analyses:
@@ -676,6 +693,11 @@ def main():
             entities)
         incidents = [i for v in results.values() for i in v]
         label     = cfg["state_code"]
+        if failures and not results and all("403" in err for _, err in failures):
+            sys.exit("✗ Every department returned HTTP 403. The login worked, so this "
+                     "account isn't authorized to read incidents for this state's "
+                     "departments (role or entity-set attachment). Ask the NERIS team "
+                     "to check the account's state access.")
     else:
         eid = cfg["entity_id"]
         entities = {}
@@ -689,8 +711,9 @@ def main():
         try:
             incidents = get_department_incidents(client, eid, start, end, last_modified)
         except Exception as e:
-            traceback.print_exc()
-            sys.exit(f"✗ Incident pull failed: {e}")
+            if "403" not in str(e):
+                traceback.print_exc()
+            sys.exit(f"✗ Incident pull failed: {short_error(e)}")
         label = eid
 
     before    = len(incidents)
@@ -705,6 +728,7 @@ def main():
     if not incidents:
         print("⚠ No outside fire incidents found. No file written.")
         return
+
 
     dept_ids = sorted({(i.get("base") or {}).get("department_neris_id")
                        for i in incidents} - {None, ""})
