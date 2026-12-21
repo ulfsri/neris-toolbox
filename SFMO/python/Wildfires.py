@@ -12,7 +12,7 @@ incident:
   - the Incident Analysis base fields and full outside fire (wildfire) module,
     with the ignition point as X/Y
 """
-mport sys
+import sys
 import os
 import re
 import json
